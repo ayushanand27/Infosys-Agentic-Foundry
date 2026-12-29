@@ -35,7 +35,7 @@ jobs:
         run: |
           cp Topaz_AgentOS/agent_os/tests/test_file_lock.py base/Topaz_AgentOS/agent_os/tests/
           cd base/Topaz_AgentOS
-          timeout 240 python -m pytest -q --tb=no agent_os/tests/test_file_lock.py || true
+          T="$(command -v timeout || true)"; ${T:+$T 240} python -m pytest -q --tb=no agent_os/tests/test_file_lock.py || true
       - name: Which holders are harmed
         if: always() && runner.os == 'Windows'
         run: |
