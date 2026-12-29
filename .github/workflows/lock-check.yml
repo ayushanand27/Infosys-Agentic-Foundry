@@ -11,6 +11,7 @@ jobs:
         os: [windows-latest, macos-latest]
         python: ["3.12.8", "3.13"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -28,3 +29,15 @@ jobs:
           echo "== main"; python wait.py ../base/Topaz_AgentOS || true
           rm -f demo.yaml.lock
           echo "== fixed"; python wait.py ../Topaz_AgentOS
+      - name: Lock tests on main
+        if: always()
+        shell: bash
+        run: |
+          cp Topaz_AgentOS/agent_os/tests/test_file_lock.py ../base/Topaz_AgentOS/agent_os/tests/
+          cd ../base/Topaz_AgentOS
+          timeout 240 python -m pytest -q --tb=no agent_os/tests/test_file_lock.py || true
+      - name: Which holders are harmed
+        if: always() && runner.os == 'Windows'
+        run: |
+          python runner-test/probe.py ../base/Topaz_AgentOS
+          python runner-test/probe.py Topaz_AgentOS
