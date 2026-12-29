@@ -24,7 +24,10 @@ for h, hf in N.items():
         if w == "own process group": continue
         p = path(); kw = dict(stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         H = sp.Popen([PY, "-c", HOLD, ROOT, p], creationflags=hf, **kw)
-        while not os.path.exists(p + ".in"): time.sleep(.05)
+        end = time.time() + 15
+        while not os.path.exists(p + ".in"):
+            if time.time() > end: sys.exit(f"holder never started: {h}")
+            time.sleep(.05)
         sp.run([PY, "-c", WAIT, ROOT, p], creationflags=wf, **kw)
         alive = H.poll() is None; H.wait()
         r = open(p + ".w").read() if os.path.exists(p + ".w") else "waiter died"
