@@ -1,5 +1,12 @@
 """Windows only. python probe.py <Topaz_AgentOS folder>: which holders does a waiting process harm?"""
-import os, subprocess as sp, sys, tempfile, time
+import os, signal, subprocess as sp, sys, tempfile, time
+if len(sys.argv) == 2:  # run the checks in a console of their own, so that nothing else is hit
+    out = os.path.join(tempfile.mkdtemp(), "out.txt")
+    with open(out, "w") as f:
+        try: sp.run([sys.executable, __file__, sys.argv[1], "inner"], creationflags=sp.CREATE_NEW_CONSOLE, stdout=f, stderr=f, stdin=sp.DEVNULL, timeout=200)
+        except sp.TimeoutExpired: print("timed out")
+    print(open(out).read(), flush=True); sys.exit()
+hits = []; signal.signal(signal.SIGINT, lambda *a: hits.append(1))
 ROOT = os.path.abspath(sys.argv[1]); PY = sys.executable
 N = {"same console": 0, "own console": sp.CREATE_NEW_CONSOLE, "no console": sp.DETACHED_PROCESS,
      "own process group": sp.CREATE_NEW_PROCESS_GROUP}
@@ -28,12 +35,15 @@ for h, hf in N.items():
         while not os.path.exists(p + ".in"):
             if time.time() > end: sys.exit(f"holder never started: {h}")
             time.sleep(.05)
-        sp.run([PY, "-c", WAIT, ROOT, p], creationflags=wf, **kw)
-        alive = H.poll() is None; H.wait()
+        hits.clear(); W = sp.Popen([PY, "-c", WAIT, ROOT, p], creationflags=wf, **kw)
+        while W.poll() is None: time.sleep(.05)
+        alive = H.poll() is None
+        while H.poll() is None: time.sleep(.05)
         r = open(p + ".w").read() if os.path.exists(p + ".w") else "waiter died"
-        print(f"holder {h:18}| waiter {w:13}| holder survived {alive!s:5}| holder finished {os.path.exists(p+'.done')!s:5}| waiter {r}", flush=True)
+        print(f"holder {h:18}| waiter {w:13}| holder survived {alive!s:5}| holder finished {os.path.exists(p+'.done')!s:5}| waiter {r} | holder exit {H.returncode & 0xffffffff:#x} | Ctrl+C seen by a third process on the console {len(hits)}", flush=True)
 d = sp.Popen([PY, "-c", ""]); d.wait(); dead = d.pid; del d
 for w, wf in N.items():
     p = path(); open(p + ".lock", "w").write(str(dead))
-    sp.run([PY, "-c", WAIT, ROOT, p], creationflags=wf, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    W = sp.Popen([PY, "-c", WAIT, ROOT, p], creationflags=wf, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    while W.poll() is None: time.sleep(.05)
     print(f"leftover lock of a dead process | waiter {w:18}|", open(p + ".w").read() if os.path.exists(p + ".w") else "waiter died", flush=True)
