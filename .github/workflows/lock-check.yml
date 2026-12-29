@@ -1,0 +1,30 @@
+# Test branch only, not part of the pull request.
+name: lock-check
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        python: ["3.12.8", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - run: python -m pip install pytest pyyaml
+      - name: Fixed code
+        run: python -m pytest -q Topaz_AgentOS/agent_os/tests/test_file_lock.py
+      - name: Holder and waiter, main then fixed
+        if: always()
+        shell: bash
+        working-directory: runner-test
+        run: |
+          git worktree add ../base 6e9779f
+          echo "== main"; python wait.py ../base/Topaz_AgentOS || true
+          rm -f demo.yaml.lock
+          echo "== fixed"; python wait.py ../Topaz_AgentOS
